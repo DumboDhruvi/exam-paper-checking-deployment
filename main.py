@@ -1,78 +1,96 @@
+"""High-level orchestration helpers for automated exam paper grading."""
+
+from __future__ import annotations
+
 import json
-from pdf_to_answer_dict import *
+from typing import Any, BinaryIO
+
 from AnswerToMarks import Grader
+from pdf_to_answer_dict import pdf_dict, pdf_dict_streamlit, raw_to_dict
 
-def main(pdf_path: str, answer_key_path: str, api_key: str):
-    """
-    Extracts answers from a scanned PDF, grades them using semantic similarity, 
-    and returns marks for each question.
+__version__ = "1.0.0"
 
-    Args:
-        pdf_path (str): Path to the scanned PDF file.
-        api_key (str): API key for OCR/NLP services.
-        answer_key_path (str): Path to the JSON file containing correct answers.
 
-    Returns:
-        dict: A dictionary mapping question numbers to assigned marks.
-    """
-    # Step 1: Extract student answers from PDF
-    print("Extracting answers from PDF...")
-    student_answers = pdf_dict(pdf_path, api_key)
+def get_sample_answer_key() -> dict[str, dict[str, Any]]:
+    """Return a bundled sample answer key for offline demo mode."""
+    return {
+        "answer1": {
+            "answer": (
+                "Machine learning is a subset of artificial intelligence that enables computers "
+                "to learn patterns from data and improve performance without explicit programming."
+            ),
+            "Max Marks": 10,
+        },
+        "answer2": {
+            "answer": (
+                "Overfitting occurs when a model learns noise and random fluctuations in the training "
+                "data, resulting in poor generalization to unseen test data."
+            ),
+            "Max Marks": 10,
+        },
+        "answer3": {
+            "answer": (
+                "Precision measures the fraction of predicted positives that are actually positive, "
+                "while recall measures the fraction of actual positives correctly identified."
+            ),
+            "Max Marks": 5,
+        },
+    }
 
-    # Step 2: Load the answer key from a JSON file
-    print("Loading correct answers...")
-    with open(answer_key_path, "r", encoding="utf-8") as file:
+
+def get_sample_student_text() -> str:
+    """Return sample OCR-style student answer text for offline demo mode."""
+    return (
+        "Question No 1 Answer:\n"
+        "Machine learning is a subset of artificial intelligence where computers learn "
+        "patterns from data instead of being explicitly programmed.\n\n"
+        "Question No 2 Answer:\n"
+        "Overfitting happens when a model memorizes noise in training data and performs "
+        "poorly on unseen test data.\n\n"
+        "Question No 3 Answer:\n"
+        "Precision is true positives divided by predicted positives, and recall measures "
+        "how many actual positives were correctly found."
+    )
+
+
+def grade_text_answers(
+    student_text: str,
+    answer_key: dict[str, Any],
+    use_semantic: bool | None = None,
+) -> tuple[dict[str, int], dict[str, dict[str, Any]]]:
+    """Parse raw student answer text and grade it offline without OCR."""
+    student_answers = raw_to_dict(student_text)
+    grader = Grader(use_semantic=use_semantic)
+    detailed = grader.grade_answer_detailed(student_answers, answer_key)
+    scores = {q: entry["score"] for q, entry in detailed.items()}
+    return scores, detailed
+
+
+def main(
+    pdf_path: str,
+    answer_key_path: str,
+    api_key: str | None = None,
+    use_semantic: bool | None = None,
+) -> dict[str, int]:
+    """Extract answers from a scanned PDF file and grade them against a JSON answer key."""
+    student_answers = pdf_dict(pdf_path, api_key=api_key)
+    with open(answer_key_path, encoding="utf-8") as file:
         answer_key = json.load(file)
 
-    # Step 3: Initialize Grader and grade answers
-    print("Grading answers...")
-    grader = Grader()
-    print("ans:",student_answers, answer_key)
-    scores = grader.grade_answer(student_answers, answer_key)
+    grader = Grader(use_semantic=use_semantic)
+    return grader.grade_answer(student_answers, answer_key)
 
-    # Step 4: Print and return the result
-    print("Grading complete! Scores:", scores)
-    return scores
 
-import json
-
-def main_st(pdf_file, answer_key_file, api_key):
-    """
-    Extracts answers from an open PDF file, grades them using semantic similarity, 
-    and returns marks for each question.
-
-    Args:
-        pdf_file (file-like object): Opened PDF file (BytesIO from Streamlit).
-        answer_key_file (file-like object): Opened JSON file (BytesIO from Streamlit).
-        api_key (str): API key for OCR/NLP services.
-
-    Returns:
-        dict: A dictionary mapping question numbers to assigned marks.
-    """
-    # Step 1: Extract student answers from PDF
-    print("Extracting answers from PDF...")
-    student_answers = pdf_dict_streamlit(pdf_file, api_key)
-    print(student_answers)
-
-    # Step 2: Load the answer key from the JSON file-like object
-    print("Loading correct answers...")
+def main_st(
+    pdf_file: BinaryIO,
+    answer_key_file: BinaryIO,
+    api_key: str | None = None,
+    use_semantic: bool | None = None,
+) -> dict[str, int]:
+    """Extract answers from an uploaded PDF file object and grade them against a JSON key."""
+    student_answers = pdf_dict_streamlit(pdf_file, api_key=api_key)
     answer_key_file.seek(0)
-    answer_key = json.load(answer_key_file)  # Directly read JSON from BytesIO
-    print(answer_key)
-    # Step 3: Initialize Grader and grade answers
-    print("Grading answers...")
-    grader = Grader()
-    scores = grader.grade_answer(student_answers, answer_key)
+    answer_key = json.load(answer_key_file)
 
-    # Step 4: Print and return the result
-    print("Grading complete! Scores:", scores)
-    return scores
-
-
-# Example Usage
-if __name__ == "__main__":
-    pdf_file = r"test_assignments\test_ans_sheet.pdf"  # Replace with actual path
-    answer_key_file = r"test_assignments\ans_key.json"  # Replace with actual path
-
-    #result = main(pdf_file,answer_key_file, api_key)
-    #print("Final Scores:", result)
+    grader = Grader(use_semantic=use_semantic)
+    return grader.grade_answer(student_answers, answer_key)

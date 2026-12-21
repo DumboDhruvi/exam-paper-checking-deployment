@@ -1,0 +1,30 @@
+[project]
+name = "exam-paper-checking-deployment"
+version = "1.0.0"
+description = "Automated exam paper checking dashboard with OCR.Space PDF extraction and semantic/lexical answer grading."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "pandas>=2.0.0",
+    "pdf2image>=1.17.0",
+    "requests>=2.32.3",
+    "streamlit>=1.43.2",
+]
+
+[project.optional-dependencies]
+semantic = [
+    "sentence-transformers>=3.4.1",
+]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.8.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
